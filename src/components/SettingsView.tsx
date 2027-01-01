@@ -21,7 +21,10 @@ export function SettingsView() {
     clearAllData,
     cloudEnabled,
     syncStatus,
+    syncError,
+    lastSyncedAt,
     cloudUserEmail,
+    syncNow,
     signInWithMagicLink,
     signOutCloud,
     showToast,
@@ -131,16 +134,43 @@ export function SettingsView() {
 
         {cloudEnabled ? (
           cloudUserEmail ? (
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <p className="text-ink-soft">
-                Signed in as <strong className="text-olive-ink">{cloudUserEmail}</strong>
-              </p>
-              <button
-                onClick={() => signOutCloud()}
-                className="soft-pill-btn bg-ivory-200 text-xs"
-              >
-                Sign out
-              </button>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-ink-soft">
+                    Signed in as <strong className="text-olive-ink">{cloudUserEmail}</strong>
+                  </p>
+                  {lastSyncedAt && (
+                    <p className="text-[11px] text-ink-muted mt-0.5">
+                      Last synced at {lastSyncedAt} · auto-syncs when you open this tab
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={() => syncNow()}
+                    className="soft-pill-btn bg-sage border border-sage-deep/30 text-sage-ink text-xs py-1.5 px-3"
+                  >
+                    Sync now
+                  </button>
+                  <button
+                    onClick={() => signOutCloud()}
+                    className="soft-pill-btn bg-ivory-200 text-xs py-1.5 px-3"
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
+              {syncError && (
+                <div className="rounded-2xl bg-blush-soft border border-blush-deep/35 p-3 text-blush-ink text-[11px]">
+                  <strong>Sync error:</strong> {syncError}
+                  {syncError.toLowerCase().includes('aangan_state') && (
+                    <p className="mt-1">
+                      Run <code>supabase/schema.sql</code> in your Supabase SQL Editor first.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           ) : (
             <form onSubmit={handleMagicLink} className="space-y-2">

@@ -106,16 +106,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   ? 'bg-sage-deep'
                   : syncStatus === 'syncing'
                     ? 'bg-butter-deep animate-pulse'
-                    : 'bg-peach-deep'
+                    : syncStatus === 'error'
+                      ? 'bg-blush-deep'
+                      : 'bg-peach-deep'
               )}
             />
             {syncStatus === 'synced'
               ? 'Synced to cloud'
               : syncStatus === 'syncing'
                 ? 'Syncing...'
-                : syncStatus === 'signed-out'
-                  ? 'Local (sign in to sync)'
-                  : 'Saved on this device'}
+                : syncStatus === 'error'
+                  ? 'Sync error (check Settings)'
+                  : syncStatus === 'signed-out'
+                    ? 'Local (sign in to sync)'
+                    : 'Saved on this device'}
           </p>
         </div>
       </aside>

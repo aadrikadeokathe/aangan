@@ -134,8 +134,11 @@ interface AanganContextValue {
 
   // Cloud status
   cloudEnabled: boolean;
-  syncStatus: 'local' | 'syncing' | 'synced' | 'signed-out';
+  syncStatus: 'local' | 'syncing' | 'synced' | 'signed-out' | 'error';
+  syncError: string | null;
+  lastSyncedAt: string | null;
   cloudUserEmail: string | null;
+  syncNow: () => Promise<void>;
   signInWithMagicLink: (email: string) => Promise<{ ok: boolean; message: string }>;
   signOutCloud: () => Promise<void>;
 }
@@ -201,12 +204,19 @@ export function AanganProvider({ children }: { children: React.ReactNode }) {
   const [toast, setToast] = useState<string | null>(null);
   const [cloudUserId, setCloudUserId] = useState<string | null>(null);
   const [cloudUserEmail, setCloudUserEmail] = useState<string | null>(null);
-  const [syncStatus, setSyncStatus] = useState<'local' | 'syncing' | 'synced' | 'signed-out'>(
-    isSupabaseConfigured ? 'signed-out' : 'local'
-  );
+  const [syncStatus, setSyncStatus] = useState<
+    'local' | 'syncing' | 'synced' | 'signed-out' | 'error'
+  >(isSupabaseConfigured ? 'signed-out' : 'local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasPulledCloudRef = useRef(false);
+  const suppressNextPushRef = useRef(false);
+  const lastRemoteUpdatedAtRef = useRef<string | null>(null);
+  const latestStateRef = useRef<AppState>(state);
+  latestStateRef.current = state;
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -230,35 +240,90 @@ export function AanganProvider({ children }: { children: React.ReactNode }) {
     setHydrated(true);
   }, []);
 
-  // Optional Supabase session & initial pull
+  // Helper: pull latest state from Supabase safely (never overwrites before pull!)
+  const pullCloudState = useRef(async (userId: string, force = false) => {
+    const sb = getSupabase();
+    if (!sb) return;
+    // Don't clobber an active local save waiting to upload unless forced
+    if (!force && syncTimer.current) return;
+    setSyncStatus('syncing');
+    setSyncError(null);
+    const { data: row, error } = await sb
+      .from('aangan_state')
+      .select('state_json, updated_at')
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error) {
+      hasPulledCloudRef.current = false;
+      setSyncError(error.message);
+      setSyncStatus('error');
+      return;
+    }
+
+    if (row?.state_json) {
+      const remoteTs = row.updated_at ?? null;
+      if (force || !lastRemoteUpdatedAtRef.current || remoteTs !== lastRemoteUpdatedAtRef.current) {
+        suppressNextPushRef.current = true;
+        lastRemoteUpdatedAtRef.current = remoteTs;
+        setState(normalizeHabitsForToday(row.state_json as AppState));
+      }
+      hasPulledCloudRef.current = true;
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+      setSyncStatus('synced');
+    } else {
+      // First time this account signs in: seed their cloud row with current local state
+      const { data: saved, error: upErr } = await sb
+        .from('aangan_state')
+        .upsert({
+          user_id: userId,
+          state_json: latestStateRef.current,
+        })
+        .select('updated_at')
+        .maybeSingle();
+      if (upErr) {
+        hasPulledCloudRef.current = false;
+        setSyncError(upErr.message);
+        setSyncStatus('error');
+        return;
+      }
+      lastRemoteUpdatedAtRef.current = saved?.updated_at ?? null;
+      hasPulledCloudRef.current = true;
+      setLastSyncedAt(new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }));
+      setSyncStatus('synced');
+    }
+  });
+
+  // Optional Supabase session, initial pull, and auth state listener
   useEffect(() => {
     const sb = getSupabase();
     if (!sb) return;
 
     let active = true;
-    const loadSession = async () => {
-      const { data } = await sb.auth.getSession();
-      const user = data.session?.user;
-      if (!active || !user) return;
-      setCloudUserId(user.id);
-      setCloudUserEmail(user.email ?? null);
-      setSyncStatus('syncing');
-      const { data: row } = await sb
-        .from('aangan_state')
-        .select('state_json')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (active && row?.state_json) {
-        setState(normalizeHabitsForToday(row.state_json as AppState));
+    const handleSession = async (userId: string | null, email: string | null) => {
+      if (!active) return;
+      if (!userId) {
+        hasPulledCloudRef.current = false;
+        lastRemoteUpdatedAtRef.current = null;
+        setCloudUserId(null);
+        setCloudUserEmail(null);
+        setSyncError(null);
+        setSyncStatus('signed-out');
+        return;
       }
-      if (active) setSyncStatus('synced');
+      setCloudUserId(userId);
+      setCloudUserEmail(email);
+      await pullCloudState.current(userId);
     };
 
-    loadSession();
+    sb.auth.getSession().then(({ data }) => {
+      const user = data.session?.user;
+      handleSession(user?.id ?? null, user?.email ?? null);
+    });
+
     const { data: sub } = sb.auth.onAuthStateChange((_ev, session) => {
-      setCloudUserId(session?.user?.id ?? null);
-      setCloudUserEmail(session?.user?.email ?? null);
-      setSyncStatus(session?.user ? 'synced' : 'signed-out');
+      const user = session?.user;
+      handleSession(user?.id ?? null, user?.email ?? null);
     });
 
     return () => {
@@ -267,7 +332,23 @@ export function AanganProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  // Persist to localStorage (and optional Supabase debounced)
+  // Auto-pull latest cloud state whenever the user returns to this tab / phone app
+  useEffect(() => {
+    if (!cloudUserId) return;
+    const onResume = () => {
+      if (document.visibilityState === 'visible') {
+        pullCloudState.current(cloudUserId);
+      }
+    };
+    window.addEventListener('focus', onResume);
+    document.addEventListener('visibilitychange', onResume);
+    return () => {
+      window.removeEventListener('focus', onResume);
+      document.removeEventListener('visibilitychange', onResume);
+    };
+  }, [cloudUserId]);
+
+  // Persist to localStorage (and optional Supabase debounced — only after initial pull!)
   useEffect(() => {
     if (!hydrated) return;
     try {
@@ -276,17 +357,37 @@ export function AanganProvider({ children }: { children: React.ReactNode }) {
       // quota full fallback silently
     }
 
+    if (suppressNextPushRef.current) {
+      suppressNextPushRef.current = false;
+      return;
+    }
+
     const sb = getSupabase();
-    if (sb && cloudUserId) {
+    if (sb && cloudUserId && hasPulledCloudRef.current) {
       if (syncTimer.current) clearTimeout(syncTimer.current);
       setSyncStatus('syncing');
       syncTimer.current = setTimeout(async () => {
-        const { error } = await sb.from('aangan_state').upsert({
-          user_id: cloudUserId,
-          state_json: state,
-        });
-        setSyncStatus(error ? 'signed-out' : 'synced');
-      }, 800);
+        syncTimer.current = null;
+        const { data: saved, error } = await sb
+          .from('aangan_state')
+          .upsert({
+            user_id: cloudUserId,
+            state_json: state,
+          })
+          .select('updated_at')
+          .maybeSingle();
+        if (error) {
+          setSyncError(error.message);
+          setSyncStatus('error');
+        } else {
+          lastRemoteUpdatedAtRef.current = saved?.updated_at ?? lastRemoteUpdatedAtRef.current;
+          setSyncError(null);
+          setLastSyncedAt(
+            new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+          );
+          setSyncStatus('synced');
+        }
+      }, 600);
     }
   }, [state, hydrated, cloudUserId]);
 
@@ -698,7 +799,18 @@ export function AanganProvider({ children }: { children: React.ReactNode }) {
 
     cloudEnabled: isSupabaseConfigured,
     syncStatus,
+    syncError,
+    lastSyncedAt,
     cloudUserEmail,
+    syncNow: async () => {
+      if (!cloudUserId) return;
+      if (syncTimer.current) {
+        clearTimeout(syncTimer.current);
+        syncTimer.current = null;
+      }
+      await pullCloudState.current(cloudUserId, true);
+      showToast('Synced with cloud');
+    },
     signInWithMagicLink: async (email) => {
       const sb = getSupabase();
       if (!sb) return { ok: false, message: 'Supabase keys are not configured yet.' };
