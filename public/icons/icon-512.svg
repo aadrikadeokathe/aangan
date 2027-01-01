@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="116" fill="#F8F5EF"/>
+  <rect x="32" y="32" width="448" height="448" rx="92" fill="#DCE5D6" opacity="0.5"/>
+  <circle cx="256" cy="200" r="92" fill="#F5EAE7"/>
+  <path d="M256 120c-30 0-50 30-50 60 0 42 36 68 50 88 14-20 50-46 50-88 0-30-20-60-50-60z" fill="#EBD9D5" stroke="#82745E" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M256 268v80M256 300c-22-10-44-4-60 12M256 290c22-10 44-4 60 12" fill="none" stroke="#6C8063" stroke-width="8" stroke-linecap="round"/>
+  <text x="256" y="420" text-anchor="middle" font-family="Georgia, serif" font-size="76" font-style="italic" fill="#352F27">aangan.</text>
+</svg>

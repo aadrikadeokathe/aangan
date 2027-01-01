@@ -1,0 +1,24 @@
+{
+  "name": "aangan. — Make room for the life you're building",
+  "short_name": "aangan.",
+  "description": "A warm, private personal space for daily planning, rituals, checklists, money tracking, journaling, rants, creator studio, and Hive notes.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F8F5EF",
+  "theme_color": "#F8F5EF",
+  "icons": [
+    {
+      "src": "/icons/icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

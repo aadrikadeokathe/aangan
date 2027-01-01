@@ -1,0 +1,77 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #faf6ee;
+    color: #2b241d;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
+  }
+
+  /* Sunlit watercolor graph-paper canvas */
+  body {
+    background-image:
+      radial-gradient(circle at 8% 4%, rgba(249, 220, 138, 0.32) 0%, transparent 34%),
+      radial-gradient(circle at 92% 10%, rgba(201, 223, 190, 0.42) 0%, transparent 36%),
+      radial-gradient(circle at 84% 86%, rgba(242, 196, 190, 0.36) 0%, transparent 38%),
+      radial-gradient(circle at 12% 82%, rgba(215, 204, 244, 0.34) 0%, transparent 38%),
+      linear-gradient(to right, rgba(181, 150, 123, 0.12) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(181, 150, 123, 0.12) 1px, transparent 1px);
+    background-size: auto, auto, auto, auto, 28px 28px, 28px 28px;
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    background-color: #f9cfba;
+    color: #2b241d;
+  }
+}
+
+@layer components {
+  .paper-card {
+    @apply bg-ivory-50/95 border border-taupe-soft/85 rounded-3xl shadow-paper;
+  }
+
+  .paper-card-crisp {
+    @apply bg-ivory-50 border border-taupe/45 rounded-3xl shadow-paper;
+  }
+
+  .soft-input {
+    @apply w-full rounded-2xl border border-taupe-soft bg-ivory-50 px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:border-peach-deep focus:outline-none focus:ring-2 focus:ring-peach/60 transition;
+  }
+
+  .soft-pill-btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-2 text-sm font-medium transition active:scale-[0.97];
+  }
+}
+
+.safe-bottom {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+
+.safe-top {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+/* Hide scrollbars cleanly on horizontal strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Soft checkbox bounce */
+@keyframes check-pop {
+  0% { transform: scale(0.85); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+.animate-check-pop {
+  animation: check-pop 0.24s ease-out;
+}
